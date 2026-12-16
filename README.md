@@ -1,0 +1,29 @@
+# PPG Analysis Dashboard
+
+A local, read-only tool for studying physiological signal quality and extracting
+features (heart rate, HRV, breathing rate) from PPG and ECG recordings, using
+conventional digital signal processing and rule-based methods.
+
+**Status:** early scaffold. No analysis code yet.
+
+## Goals
+- Learn and apply filtering and feature extraction on real recordings
+- Flag low-quality windows instead of reporting misleading numbers
+- Keep the DSP core independent of the UI and the data source
+
+## Layout
+```
+src/ppg_dashboard/
+  dsp/          pure signal-processing functions (no UI or network imports)
+  sources/      where signals come from (local file first, API later)
+  modalities/   per-signal logic: ppg first, ecg next
+  evaluation/   metrics and comparison against references
+tests/          unit tests on synthetic signals
+notebooks/      exploration (clear outputs before committing)
+docs/           notes and decisions
+```
+
+## Data and privacy
+No scan data, exports or credentials belong in this repository. See `.gitignore`.
+Recordings are health data: keep them outside the repo or in the ignored `data/` folder,
+with identifiers removed.

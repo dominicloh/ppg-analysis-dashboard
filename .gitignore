@@ -1,0 +1,33 @@
+# Secrets and credentials
+.env
+.env.*
+*.key
+secrets/
+
+# Health data: never commit scan data or exports
+data/
+exports/
+*.csv
+*.parquet
+*.npy
+*.npz
+*.h5
+*.sqlite
+*.db
+*.json
+!pyproject.json
+
+# Jupyter: clear outputs before committing (plots can contain real scans)
+.ipynb_checkpoints/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# OS / editor
+.DS_Store
+.vscode/
