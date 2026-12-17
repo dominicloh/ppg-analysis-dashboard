@@ -20,3 +20,10 @@ def test_app_survives_extreme_settings():
     assert not at.exception
     at.sidebar.radio[1].set_value("Baseline removal").run()
     assert not at.exception
+
+
+def test_app_each_filter_design_runs():
+    at = AppTest.from_file(APP, default_timeout=60).run()
+    for label in ("Chebyshev I", "Bessel", "Butterworth"):
+        at.sidebar.selectbox[0].set_value(label).run()
+        assert not at.exception, label

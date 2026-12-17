@@ -12,9 +12,9 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 from plotly.subplots import make_subplots
-from scipy.signal import welch
+from scipy.signal import sosfreqz, welch
 
-from ppg_dashboard.dsp.filters import bandpass, remove_baseline
+from ppg_dashboard.dsp.filters import DESIGNS, bandpass, design_sos, remove_baseline
 from ppg_dashboard.dsp.peaks import detect_peaks, heart_rate_bpm
 from ppg_dashboard.dsp.synthetic import make_ppg
 from ppg_dashboard.sources.file_source import numeric_columns, signal_from_dataframe
@@ -89,6 +89,11 @@ st.sidebar.header("Filter")
 method = st.sidebar.radio("Method", ["Bandpass", "Baseline removal", "None"])
 low, high = 0.5, 8.0
 if method == "Bandpass":
+    design_label = st.sidebar.selectbox("Design", list(DESIGNS.values()))
+    design = next(k for k, v in DESIGNS.items() if v == design_label)
+    ripple = 1.0
+    if design == "cheby1":
+        ripple = st.sidebar.slider("Passband ripple (dB)", 0.1, 3.0, 1.0, 0.1)
     low = st.sidebar.slider("Low cutoff (Hz)", 0.1, 2.0, 0.5, 0.05)
     high = st.sidebar.slider("High cutoff (Hz)", 3.0, 20.0, 8.0, 0.5)
     order = st.sidebar.slider("Order", 1, 6, 2)
@@ -96,7 +101,8 @@ if method == "Bandpass":
     if not (0 < low < high < fs / 2):
         st.error(f"Cutoffs must satisfy 0 < low < high < {fs / 2:g} Hz.")
         st.stop()
-    y = bandpass(x, fs, low, high, order=order, zero_phase=zero_phase)
+    y = bandpass(x, fs, low, high, order=order, zero_phase=zero_phase,
+                 design=design, ripple_db=ripple)
 elif method == "Baseline removal":
     win = st.sidebar.slider("Window (s)", 0.3, 3.0, 1.5, 0.1)
     y = remove_baseline(x, fs, window_s=win)
@@ -127,8 +133,9 @@ lo_p, hi_p = np.percentile(y[int(TRIM_S * fs): -int(TRIM_S * fs)], [5, 95])
 
 # ---------------------------------------------------------------- layout
 st.title("PPG signal analysis")
+filter_desc = f"{design_label} bandpass" if method == "Bandpass" else method
 st.caption(f"{sig.name} · {len(x)} samples · {fs:g} Hz · {sig.duration:.1f} s · "
-           f"filter: {method}")
+           f"filter: {filter_desc}")
 if warning:
     st.warning(warning)
 
@@ -156,7 +163,7 @@ if truth is not None:
 
 # waveform
 fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08,
-                    subplot_titles=("Raw", f"Processed ({method.lower()}) with detected beats"))
+                    subplot_titles=("Raw", f"Processed ({filter_desc.lower()}) with detected beats"))
 fig.add_trace(go.Scatter(x=t, y=x, mode="lines", line=dict(color=MUTED, width=1.2),
                          name="Raw"), row=1, col=1)
 fig.add_trace(go.Scatter(x=t, y=y, mode="lines", line=dict(color=INK, width=1.5),
@@ -195,3 +202,26 @@ fig2.update_layout(height=320, margin=dict(l=10, r=10, t=30, b=10), plot_bgcolor
                    paper_bgcolor="rgba(0,0,0,0)", title="Spectrum",
                    legend=dict(orientation="h", y=-0.3))
 show(fig2)
+
+# filter response
+if method == "Bandpass":
+    sos = design_sos(fs, low, high, order, design, ripple)
+    w, h = sosfreqz(sos, worN=4096, fs=fs)
+    gain_db = 20 * np.log10(np.abs(h) + 1e-12)
+    if zero_phase:
+        gain_db = 2 * gain_db       # forward and backward: the filter is applied twice
+    fig3 = go.Figure()
+    fig3.add_trace(go.Scatter(x=w, y=gain_db, mode="lines", line=dict(color=ACCENT, width=2),
+                              name=design_label))
+    fig3.add_hline(y=-3, line=dict(color=MUTED, width=1, dash="dot"),
+                   annotation_text="-3 dB", annotation_position="top right")
+    fig3.add_vline(x=low, line=dict(color=MUTED, width=1, dash="dot"))
+    fig3.add_vline(x=high, line=dict(color=MUTED, width=1, dash="dot"))
+    fig3.update_yaxes(range=[-60, 6], title_text="Gain (dB)")
+    fig3.update_xaxes(range=[0, min(30, fs / 2)], title_text="Frequency (Hz)")
+    fig3.update_layout(height=300, margin=dict(l=10, r=10, t=30, b=10), plot_bgcolor="white",
+                       paper_bgcolor="rgba(0,0,0,0)",
+                       title="Filter response" + (" (zero-phase: applied twice)" if zero_phase else ""))
+    show(fig3)
+    st.caption("Dotted vertical lines are your cutoffs. Compare how steeply each design falls "
+               "away outside them, and how flat the gain is between them.")

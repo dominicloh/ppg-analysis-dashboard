@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from scipy.signal import welch
 
-from ppg_dashboard.dsp.filters import bandpass, remove_baseline
+from ppg_dashboard.dsp.filters import DESIGNS, bandpass, design_sos, remove_baseline
 from ppg_dashboard.dsp.synthetic import make_ppg
 
 
@@ -59,3 +59,28 @@ def test_causal_filter_delays_the_pulse_but_zero_phase_does_not():
 
     assert abs(lag(zp)) <= 3          # about 12 ms or less
     assert lag(causal) > abs(lag(zp))  # causal lags behind (about 12 ms at 0.5-8 Hz)
+
+
+@pytest.mark.parametrize("design", list(DESIGNS))
+def test_every_design_removes_drift_and_keeps_heartbeat(design):
+    s = make_ppg(drift_amp=1.0, noise_std=0.05, seed=1)
+    y = bandpass(s.signal, s.fs, 0.5, 8.0, design=design)
+    assert band_power(y, s.fs, 0.0, 0.3) < 0.1 * band_power(s.signal, s.fs, 0.0, 0.3)
+    hr_hz = s.hr_bpm / 60
+    assert band_power(y, s.fs, hr_hz - 0.2, hr_hz + 0.2) > 0.5 * band_power(
+        s.signal, s.fs, hr_hz - 0.2, hr_hz + 0.2)
+
+
+def test_unknown_design_raises():
+    with pytest.raises(ValueError):
+        design_sos(250, 0.5, 8.0, design="nope")
+
+
+def test_chebyshev_rolls_off_faster_than_butterworth_at_order_4():
+    from scipy.signal import sosfreqz
+    fs = 250
+    gain = {}
+    for d in ("butter", "cheby1"):
+        w, h = sosfreqz(design_sos(fs, 0.5, 8.0, order=4, design=d), worN=4096, fs=fs)
+        gain[d] = abs(h[np.argmin(abs(w - 16.0))])      # well above the upper edge
+    assert gain["cheby1"] < gain["butter"]

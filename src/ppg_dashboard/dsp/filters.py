@@ -5,12 +5,49 @@ tests are skipped until a function stops raising NotImplementedError.
 """
 import numpy as np
 from scipy.ndimage import median_filter
-from scipy.signal import butter, sosfilt, sosfiltfilt
+from scipy.signal import bessel, butter, cheby1, sosfilt, sosfiltfilt
+
+
+DESIGNS = {
+    "butter": "Butterworth",
+    "cheby1": "Chebyshev I",
+    "bessel": "Bessel",
+}
+
+
+def design_sos(fs: float, low: float, high: float, order: int = 2,
+               design: str = "butter", ripple_db: float = 1.0) -> np.ndarray:
+    """Design a bandpass as second-order sections (SOS).
+
+    The three families trade passband flatness, sharpness and pulse shape:
+      butter  maximally flat in the passband, moderate sharpness. A safe default.
+      cheby1  steeper roll-off once the order is 3 or more, in exchange for passband
+              ripple of up to `ripple_db` dB. Its edge is where the gain leaves that
+              ripple band, so its -3 dB point lands slightly outside the number you set
+              (about 8.4 Hz for an 8 Hz edge at order 4). At order 2 it is no sharper.
+      bessel  gentlest roll-off and the least flat passband, but it delays all
+              frequencies by nearly the same amount (flat group delay), so a causal
+              (real-time) Bessel distorts the pulse shape least.
+    """
+    if design not in DESIGNS:
+        raise ValueError(f"Unknown design {design!r}. Choose from {list(DESIGNS)}.")
+    nyquist = fs / 2.0
+    if not (0 < low < high < nyquist):
+        raise ValueError(
+            f"Need 0 < low < high < fs/2. Got low={low}, high={high}, fs/2={nyquist}."
+        )
+    band = [low, high]
+    if design == "butter":
+        return butter(order, band, btype="bandpass", fs=fs, output="sos")
+    if design == "cheby1":
+        return cheby1(order, ripple_db, band, btype="bandpass", fs=fs, output="sos")
+    return bessel(order, band, btype="bandpass", fs=fs, output="sos", norm="phase")
 
 
 def bandpass(x: np.ndarray, fs: float, low: float, high: float,
-             order: int = 2, zero_phase: bool = True) -> np.ndarray:
-    """Butterworth bandpass: keeps frequencies between `low` and `high` (Hz).
+             order: int = 2, zero_phase: bool = True,
+             design: str = "butter", ripple_db: float = 1.0) -> np.ndarray:
+    """Bandpass: keeps frequencies between `low` and `high` (Hz).
 
     x          signal samples
     fs         sampling rate in Hz (250 for the kiosk)
@@ -23,22 +60,19 @@ def bandpass(x: np.ndarray, fs: float, low: float, high: float,
                         (offline), because it uses the future samples.
                False -> filter forward only (sosfilt): works sample by sample, as a
                         real-time device must, but delays and reshapes the pulse.
+    design     "butter", "cheby1" or "bessel" (see design_sos).
+    ripple_db  passband ripple for cheby1 only.
     """
     x = np.asarray(x, dtype=float)
-    nyquist = fs / 2.0
-    if not (0 < low < high < nyquist):
-        raise ValueError(
-            f"Need 0 < low < high < fs/2. Got low={low}, high={high}, fs/2={nyquist}."
-        )
-
-    # Design the filter. "sos" = second-order sections: the filter is split into small
-    # 2nd-order pieces, which stays numerically stable at low cutoffs like 0.5 Hz
-    # (the plain b, a form can blow up there).
-    sos = butter(order, [low, high], btype="bandpass", fs=fs, output="sos")
+    # "sos" = second-order sections: the filter is split into small 2nd-order pieces,
+    # which stays numerically stable at low cutoffs like 0.5 Hz.
+    sos = design_sos(fs, low, high, order, design, ripple_db)
 
     if zero_phase:
         # Running forward AND backward applies the filter twice, so the effective
         # order doubles and the gain at each cut-off edge is about -6 dB, not -3 dB.
+        # It also cancels the phase differences, which removes most of what makes
+        # Bessel special. Bessel matters most when zero_phase is False.
         return sosfiltfilt(sos, x)
     return sosfilt(sos, x)
 
