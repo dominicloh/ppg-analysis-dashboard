@@ -5,7 +5,7 @@ tests are skipped until a function stops raising NotImplementedError.
 """
 import numpy as np
 from scipy.ndimage import median_filter
-from scipy.signal import bessel, butter, cheby1, sosfilt, sosfiltfilt
+from scipy.signal import bessel, butter, cheby1, iirnotch, sosfilt, sosfiltfilt, tf2sos
 
 
 DESIGNS = {
@@ -87,3 +87,15 @@ def remove_baseline(x: np.ndarray, fs: float, window_s: float = 1.5) -> np.ndarr
     x = np.asarray(x, dtype=float)
     size = max(3, int(round(window_s * fs)) | 1)   # odd number of samples
     return x - median_filter(x, size=size, mode="nearest")
+
+
+def notch(x, fs, freq=50.0, q=30.0, zero_phase=True):
+    """Remove one narrow frequency (e.g. 50 Hz mains) and leave everything else alone.
+
+    q sets how narrow the notch is: bandwidth = freq / q. A higher q cuts a thinner slice
+    (less damage to the ECG, but a hum that drifts slightly in frequency slips past).
+    """
+    if not 0 < freq < fs / 2:
+        raise ValueError(f"notch frequency must satisfy 0 < freq < {fs / 2:g} Hz")
+    sos = tf2sos(*iirnotch(freq, q, fs))
+    return sosfiltfilt(sos, x) if zero_phase else sosfilt(sos, x)

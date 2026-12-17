@@ -4,8 +4,9 @@ A local, read-only tool for studying physiological signal quality and extracting
 features (heart rate, HRV, breathing rate) from PPG and ECG recordings, using
 conventional digital signal processing and rule-based methods.
 
-**Status:** early. Bandpass, baseline removal, beat detection and heart rate work on synthetic
-and uploaded signals. No ECG, quality scoring or API yet.
+**Status:** early. The dashboard has two pages, PPG and ECG, toggled from the navigation at the
+top. Filtering (bandpass designs, baseline removal, 50 Hz notch), beat or R-peak detection, heart rate
+and ultra-short HRV work on synthetic and uploaded signals. No quality scoring or API yet.
 
 ## Goals
 - Learn and apply filtering and feature extraction on real recordings
@@ -26,9 +27,9 @@ memory and not saved.
 src/ppg_dashboard/
   dsp/          pure signal-processing functions (no UI or network imports)
   sources/      where signals come from (local file first, API later)
-  modalities/   per-signal logic: ppg first, ecg next
+  modalities/   per-signal logic (to come)
   evaluation/   metrics and comparison against references
-app/            the Streamlit dashboard
+app/            the Streamlit dashboard (dashboard.py = navigation, views/ = PPG and ECG pages)
 tests/          unit tests on synthetic signals
 notebooks/      exploration (clear outputs before committing)
 docs/           notes and decisions
