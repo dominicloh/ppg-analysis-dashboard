@@ -37,3 +37,25 @@ def test_remove_baseline_flattens_drift():
     s = make_ppg(drift_amp=1.0, drift_hz=0.1)
     y = call_or_skip(remove_baseline, s.signal, s.fs)
     assert band_power(y, s.fs, 0.0, 0.3) < 0.2 * band_power(s.signal, s.fs, 0.0, 0.3)
+
+
+def test_bandpass_rejects_cutoff_above_nyquist():
+    s = make_ppg()
+    with pytest.raises(ValueError):
+        call_or_skip(bandpass, s.signal, s.fs, 0.5, 200.0)
+
+
+def test_causal_filter_delays_the_pulse_but_zero_phase_does_not():
+    s = make_ppg()
+    zp = call_or_skip(bandpass, s.signal, s.fs, 0.5, 8.0, zero_phase=True)
+    causal = call_or_skip(bandpass, s.signal, s.fs, 0.5, 8.0, zero_phase=False)
+    sl = slice(int(2 * s.fs), int(12 * s.fs))   # ignore the filter's edge effects
+
+    def lag(y):
+        # shift (in samples) at which y best lines up with the clean signal
+        shifts = range(-60, 61)
+        scores = [np.dot(np.roll(y, -k)[sl], s.clean[sl]) for k in shifts]
+        return list(shifts)[int(np.argmax(scores))]
+
+    assert abs(lag(zp)) <= 3          # about 12 ms or less
+    assert lag(causal) > abs(lag(zp))  # causal lags behind (about 12 ms at 0.5-8 Hz)
