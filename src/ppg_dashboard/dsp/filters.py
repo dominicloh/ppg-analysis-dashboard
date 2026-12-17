@@ -4,6 +4,7 @@ Read docs/01-filters.md first. Run `pytest tests/test_filters.py` as you go:
 tests are skipped until a function stops raising NotImplementedError.
 """
 import numpy as np
+from scipy.ndimage import median_filter
 from scipy.signal import butter, sosfilt, sosfiltfilt
 
 
@@ -43,10 +44,12 @@ def bandpass(x: np.ndarray, fs: float, low: float, high: float,
 
 
 def remove_baseline(x: np.ndarray, fs: float, window_s: float = 1.5) -> np.ndarray:
-    """Subtract a slowly varying baseline (an alternative to a high-pass filter).
+    """Subtract a slowly varying baseline: a moving median over `window_s` seconds.
 
-    Hints:
-      - One option: subtract a moving median or moving average of about one heartbeat or longer
-      - Too short a window eats the pulse itself. Try 0.5 s vs 1.5 s on a synthetic signal.
+    The median follows the slow drift but ignores the short pulses, so subtracting it
+    leaves the pulses. The window must be longer than one heartbeat, otherwise the
+    baseline follows the pulses too and eats them. It does NOT remove high-frequency noise.
     """
-    raise NotImplementedError
+    x = np.asarray(x, dtype=float)
+    size = max(3, int(round(window_s * fs)) | 1)   # odd number of samples
+    return x - median_filter(x, size=size, mode="nearest")
